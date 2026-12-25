@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Gidole", "Inter", system-ui, sans-serif;
+
+  /* Paleta clínica teal/azul — padrão zzoapps */
+  --color-canvas: #E6F0F3;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F1F6F8;
+  --color-surface-warm: #E2EEF2;
+  --color-border-subtle: #CFE0EC;
+  --color-border-strong: #9CBCC9;
+
+  --color-ink: #1E293B;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748B;
+
+  --color-earth-900: #0C4E6E;
+  --color-earth-800: #0E7088;
+  --color-earth-700: #009EAA;
+  --color-earth-600: #179CAE;
+  --color-earth-500: #2C8DB0;
+  --color-earth-100: #D8F0F4;
+  --color-earth-50: #F0F8FA;
+
+  /* Semântica de alertas clínicos */
+  --color-risk-green: #6F9E3C;
+  --color-risk-green-bg: #EEF5E6;
+  --color-risk-yellow: #D9A008;
+  --color-risk-yellow-bg: #FDF7E2;
+  --color-risk-orange: #D96B14;
+  --color-risk-orange-bg: #FDF0E4;
+  --color-risk-red: #C62828;
+  --color-risk-red-bg: #FDECEC;
+  --color-risk-burgundy: #7A1228;
+  --color-risk-burgundy-bg: #F7E8EC;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% 15%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 65%),
+      radial-gradient(ellipse 70% 55% at 85% 40%, rgba(206, 232, 240, 0.75) 0%, rgba(206, 232, 240, 0) 65%),
+      linear-gradient(160deg, #E8F2F5 0%, #EFF6F8 45%, #D6E7EF 100%);
+    background-attachment: fixed;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+.focus-earth:focus-visible {
+  outline: 2px solid #009EAA;
+  outline-offset: 2px;
+}
+
+@media print {
+  body {
+    background: #FFFFFF;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

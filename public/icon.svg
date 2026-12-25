@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0C4E6E"/>
+  <rect x="28" y="28" width="456" height="456" rx="90" fill="url(#bg)"/>
+  <defs>
+    <linearGradient id="bg" x1="60" y1="40" x2="452" y2="472" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0E7088"/>
+      <stop offset="1" stop-color="#0C4E6E"/>
+    </linearGradient>
+  </defs>
+  <!-- Cross / APS badge -->
+  <rect x="218" y="108" width="76" height="196" rx="22" fill="#FFFFFF" fill-opacity="0.96"/>
+  <rect x="158" y="168" width="196" height="76" rx="22" fill="#FFFFFF" fill-opacity="0.96"/>
+  <!-- Pediatric droplet / dose mark -->
+  <circle cx="256" cy="206" r="24" fill="#009EAA"/>
+  <!-- Dosing cup / measuring bar -->
+  <rect x="150" y="346" width="212" height="58" rx="18" fill="#D8F0F4"/>
+  <rect x="176" y="366" width="104" height="18" rx="9" fill="#009EAA"/>
+  <circle cx="318" cy="375" r="9" fill="#0E7088"/>
+</svg>

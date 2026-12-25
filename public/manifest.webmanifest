@@ -1,0 +1,20 @@
+{
+  "name": "Calculadora Pediátrica de Doses (APS)",
+  "short_name": "CalcInPed",
+  "description": "Calculadora pediátrica de doses para enfermeiros e profissionais de saúde da Atenção Primária à Saúde.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#E6F0F3",
+  "theme_color": "#0C4E6E",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
