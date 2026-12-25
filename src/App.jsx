@@ -5,16 +5,23 @@ import {
   Baby,
   CheckCircle2,
   Droplets,
+  GlassWater,
   Pill,
   RotateCcw,
   Scale,
+  Search,
+  ShieldPlus,
+  Sparkles,
   Stethoscope,
+  Thermometer,
+  X,
 } from 'lucide-react';
 import StepHeader from './components/StepHeader.jsx';
 import ResultCard from './components/ResultCard.jsx';
 import { ShareButton } from './components/ShareButton.jsx';
 import { Footer } from './components/Footer.jsx';
 import {
+  DRUG_CATEGORIES,
   PEDIATRIC_DRUGS,
   formatAgeSummary,
   formatPtBr,
@@ -27,9 +34,20 @@ const INITIAL_FORM = {
   weight: '',
 };
 
+const CATEGORY_ICONS = {
+  Antiparasitário: Pill,
+  'Analgésico / Antitérmico': Thermometer,
+  'Hidratação Oral': GlassWater,
+  Suplementação: Sparkles,
+  'Tópico / Boca e Pele': ShieldPlus,
+};
+
 const DRUG_ICONS = {
-  'ivermectina-6mg': Pill,
   'solucao-oral-15-40': Droplets,
+  'metronidazol-amebiase': Droplets,
+  'paracetamol-gotas-200': Thermometer,
+  'dipirona-gotas-500': Thermometer,
+  'ibuprofeno-gotas-50': Thermometer,
 };
 
 function getQuickBadge(calc) {
@@ -63,9 +81,18 @@ function getQuickBadge(calc) {
   return null;
 }
 
+function normalizeText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
 export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [selectedDrugId, setSelectedDrugId] = useState(PEDIATRIC_DRUGS[0].id);
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const resultRef = useRef(null);
 
   const patient = useMemo(() => {
@@ -96,6 +123,35 @@ export default function App() {
     }));
   }, [patient]);
 
+  const filteredDrugResults = useMemo(() => {
+    const q = normalizeText(searchQuery.trim());
+    return drugResults.filter(({ drug }) => {
+      if (activeCategory !== 'all' && drug.category !== activeCategory) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = normalizeText(
+        [
+          drug.name,
+          drug.shortName,
+          drug.presentation,
+          drug.category,
+          drug.doseRuleSummary,
+          ...(drug.indications || []),
+        ].join(' ')
+      );
+      return haystack.includes(q);
+    });
+  }, [drugResults, activeCategory, searchQuery]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = { all: PEDIATRIC_DRUGS.length };
+    for (const drug of PEDIATRIC_DRUGS) {
+      counts[drug.category] = (counts[drug.category] || 0) + 1;
+    }
+    return counts;
+  }, []);
+
   const activeEntry =
     drugResults.find((item) => item.drug.id === selectedDrugId) || drugResults[0];
 
@@ -110,7 +166,6 @@ export default function App() {
   };
 
   const handleWeightChange = (e) => {
-    // Permite dígitos e um único separador decimal (vírgula ou ponto)
     const raw = e.target.value.replace(/[^\d.,]/g, '');
     const normalized = raw.replace(/([.,].*)[.,]/g, '$1');
     setForm((prev) => ({ ...prev, weight: normalized.slice(0, 6) }));
@@ -118,7 +173,7 @@ export default function App() {
 
   const handleSelectDrug = (drugId) => {
     setSelectedDrugId(drugId);
-    if (window.innerWidth < 1024 && patient.hasWeightInput) {
+    if (window.innerWidth < 1024) {
       setTimeout(() => {
         resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
@@ -128,6 +183,8 @@ export default function App() {
   const handleReset = () => {
     setForm(INITIAL_FORM);
     setSelectedDrugId(PEDIATRIC_DRUGS[0].id);
+    setActiveCategory('all');
+    setSearchQuery('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -170,7 +227,7 @@ export default function App() {
 
       {/* Conteúdo principal */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)] lg:items-start">
           {/* Coluna esquerda — Etapas de entrada */}
           <div className="space-y-5">
             {/* Etapa 1 — Dados da Criança */}
@@ -184,7 +241,6 @@ export default function App() {
                 variant="data"
               />
 
-              {/* Idade lado a lado */}
               <div className="space-y-4">
                 <div>
                   <span className="mb-1.5 block text-sm font-semibold text-ink">
@@ -232,7 +288,6 @@ export default function App() {
                     </label>
                   </div>
 
-                  {/* Conversão automática em meses */}
                   {patient.hasAgeInput && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-earth-50 px-3 py-2 text-xs">
                       <span className="text-ink-secondary">Idade total convertida:</span>
@@ -249,7 +304,6 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Peso */}
                 <label className="block">
                   <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">
                     <Scale className="h-4 w-4 text-earth-700" />
@@ -284,91 +338,174 @@ export default function App() {
               </div>
             </section>
 
-            {/* Etapa 2 — Medicamentos */}
+            {/* Etapa 2 — Medicamentos do Protocolo */}
             <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_6px_24px_rgba(12,78,110,0.06)] sm:p-6">
               <StepHeader
                 number="2"
                 icon={<Pill className="h-4 w-4" />}
-                title="Medicamentos"
-                subtitle="Selecione o fármaco para visualizar o cálculo detalhado e alertas de segurança."
-                badge={`${PEDIATRIC_DRUGS.length} opções`}
+                title="Medicamentos do Protocolo"
+                subtitle="Filtre por categoria ou busque por nome ou indicação clínica."
+                badge={`${filteredDrugResults.length} de ${PEDIATRIC_DRUGS.length}`}
                 variant="default"
               />
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {drugResults.map(({ drug, calculation }) => {
-                  const isActive = drug.id === activeEntry.drug.id;
-                  const DrugIcon = DRUG_ICONS[drug.id] || Pill;
-                  const quickBadge = getQuickBadge(calculation);
-                  const BadgeIcon = quickBadge?.icon;
-
-                  return (
+              {/* Busca + Categorias */}
+              <div className="mb-4 space-y-3">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    id="input-busca-medicamento"
+                    type="text"
+                    placeholder="Buscar medicamento ou indicação (ex.: febre, piolho, giardíase)..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="focus-earth min-h-[44px] w-full rounded-xl border border-border-subtle bg-surface-muted/60 pl-10 pr-9 text-sm text-ink transition placeholder:text-ink-muted hover:border-border-strong focus:bg-surface"
+                  />
+                  {searchQuery && (
                     <button
-                      key={drug.id}
-                      id={`drug-card-${drug.id}`}
                       type="button"
-                      aria-pressed={isActive}
-                      onClick={() => handleSelectDrug(drug.id)}
-                      className={`focus-earth flex flex-col justify-between rounded-2xl border p-4 text-left transition active:scale-[0.99] ${
-                        isActive
-                          ? 'border-earth-700 bg-earth-50/90 shadow-[0_4px_16px_rgba(0,158,170,0.14)] ring-1 ring-earth-700/30'
-                          : 'border-border-subtle bg-surface hover:border-border-strong hover:bg-surface-muted/60'
-                      }`}
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Limpar busca"
+                      className="focus-earth absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-muted transition hover:bg-earth-100 hover:text-earth-900"
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <span
-                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
-                              isActive
-                                ? 'bg-earth-700 text-white'
-                                : 'bg-earth-100 text-earth-800'
-                            }`}
-                          >
-                            <DrugIcon className="h-4 w-4" />
-                          </span>
-                          <span className="rounded-full border border-border-subtle bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-                            {drug.category}
-                          </span>
-                        </div>
-
-                        <h3 className="mt-3 font-display text-base font-bold leading-tight text-ink">
-                          {drug.name}
-                        </h3>
-                        <p className="mt-0.5 text-xs text-ink-secondary">
-                          {drug.presentation}
-                        </p>
-
-                        <div className="mt-3 space-y-1 text-[11px] text-ink-muted">
-                          <p>
-                            <strong className="text-ink-secondary">Regra:</strong>{' '}
-                            {drug.doseRuleSummary}
-                          </p>
-                          <p>
-                            <strong className="text-ink-secondary">Segurança:</strong>{' '}
-                            {drug.eligibilitySummary}
-                          </p>
-                        </div>
-                      </div>
-
-                      {quickBadge && (
-                        <div className="mt-3.5 border-t border-border-subtle/70 pt-2.5">
-                          <span
-                            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold"
-                            style={{
-                              backgroundColor: quickBadge.bg,
-                              color: quickBadge.color,
-                              borderColor: quickBadge.border,
-                            }}
-                          >
-                            <BadgeIcon className="h-3.5 w-3.5 shrink-0" />
-                            <span>{quickBadge.label}</span>
-                          </span>
-                        </div>
-                      )}
+                      <X className="h-4 w-4" />
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+
+                <div
+                  className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+                  role="tablist"
+                  aria-label="Filtrar por categoria"
+                >
+                  {DRUG_CATEGORIES.map((cat) => {
+                    const isSelected = activeCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setActiveCategory(cat.id)}
+                        className={`focus-earth inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                          isSelected
+                            ? 'border-earth-900 bg-earth-900 text-white shadow-xs'
+                            : 'border-border-subtle bg-surface-muted/70 text-ink-secondary hover:border-border-strong hover:bg-surface'
+                        }`}
+                      >
+                        <span>{cat.label}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                            isSelected
+                              ? 'bg-white/20 text-white'
+                              : 'bg-border-subtle/70 text-ink-secondary'
+                          }`}
+                        >
+                          {categoryCounts[cat.id] || 0}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {/* Lista de cards */}
+              {filteredDrugResults.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border-strong bg-surface-muted/50 px-4 py-8 text-center">
+                  <p className="text-sm font-semibold text-ink">
+                    Nenhum medicamento encontrado
+                  </p>
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    Tente outro termo ou limpe os filtros de categoria.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setActiveCategory('all');
+                    }}
+                    className="focus-earth mt-3 inline-flex items-center gap-1.5 rounded-lg bg-earth-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-earth-800"
+                  >
+                    Mostrar todos ({PEDIATRIC_DRUGS.length})
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {filteredDrugResults.map(({ drug, calculation }) => {
+                    const isActive = drug.id === activeEntry.drug.id;
+                    const DrugIcon =
+                      DRUG_ICONS[drug.id] || CATEGORY_ICONS[drug.category] || Pill;
+                    const quickBadge = getQuickBadge(calculation);
+                    const BadgeIcon = quickBadge?.icon;
+
+                    return (
+                      <button
+                        key={drug.id}
+                        id={`drug-card-${drug.id}`}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => handleSelectDrug(drug.id)}
+                        className={`focus-earth flex flex-col justify-between rounded-2xl border p-4 text-left transition active:scale-[0.99] ${
+                          isActive
+                            ? 'border-earth-700 bg-earth-50/90 shadow-[0_4px_16px_rgba(0,158,170,0.14)] ring-1 ring-earth-700/30'
+                            : 'border-border-subtle bg-surface hover:border-border-strong hover:bg-surface-muted/60'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span
+                              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                                isActive
+                                  ? 'bg-earth-700 text-white'
+                                  : 'bg-earth-100 text-earth-800'
+                              }`}
+                            >
+                              <DrugIcon className="h-4 w-4" />
+                            </span>
+                            <span className="max-w-[65%] truncate rounded-full border border-border-subtle bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                              {drug.category}
+                            </span>
+                          </div>
+
+                          <h3 className="mt-3 font-display text-base font-bold leading-tight text-ink">
+                            {drug.name}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-ink-secondary">
+                            {drug.presentation}
+                          </p>
+
+                          <div className="mt-2.5 space-y-1 text-[11px] text-ink-muted">
+                            <p>
+                              <strong className="text-ink-secondary">Regra:</strong>{' '}
+                              {drug.doseRuleSummary}
+                            </p>
+                            <p>
+                              <strong className="text-ink-secondary">Segurança:</strong>{' '}
+                              {drug.eligibilitySummary}
+                            </p>
+                          </div>
+                        </div>
+
+                        {quickBadge && (
+                          <div className="mt-3 border-t border-border-subtle/70 pt-2.5">
+                            <span
+                              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold"
+                              style={{
+                                backgroundColor: quickBadge.bg,
+                                color: quickBadge.color,
+                                borderColor: quickBadge.border,
+                              }}
+                            >
+                              <BadgeIcon className="h-3.5 w-3.5 shrink-0" />
+                              <span>{quickBadge.label}</span>
+                            </span>
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </div>
 
