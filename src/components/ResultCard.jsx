@@ -5,9 +5,9 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
-  FileText,
   Info,
   Pill,
+  RotateCcw,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
@@ -52,6 +52,7 @@ export default function ResultCard({
   drug,
   calculation,
   patient,
+  onReset,
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -103,10 +104,80 @@ export default function ResultCard({
     }
   };
 
+  if (calculation.status === 'incomplete') {
+    return (
+      <section
+        aria-live="polite"
+        className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs sm:p-6"
+      >
+        <div className="flex items-center gap-3 text-earth-700">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-earth-100">
+            <Pill className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-display text-lg font-semibold text-ink">
+              Resultado em tempo real
+            </h3>
+            <p className="truncate text-xs text-ink-muted">
+              {drug.name} · {drug.presentation}
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-4 rounded-xl bg-surface-muted px-4 py-3 text-sm leading-relaxed text-ink-secondary">
+          {calculation.message || 'Aguardando dados da criança para calcular automaticamente.'}
+        </p>
+
+        {/* Resumo rápido dos dados da criança */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Idade total
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-ink">
+              {patient.hasAgeInput
+                ? `${patient.totalMonths} ${patient.totalMonths === 1 ? 'mês' : 'meses'}`
+                : '—'}
+            </p>
+            {patient.hasAgeInput && (
+              <p className="text-[11px] text-ink-secondary">
+                {patient.yearsNum} a · {patient.monthsNum} m
+              </p>
+            )}
+          </div>
+          <div className="rounded-xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Peso
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-ink">
+              {patient.hasWeightInput && Number.isFinite(patient.weightKg)
+                ? `${formatPtBr(patient.weightKg, 2)} kg`
+                : '—'}
+            </p>
+            <p className="text-[11px] text-ink-secondary">
+              {patient.hasWeightInput && Number.isFinite(patient.weightKg)
+                ? 'Base do cálculo'
+                : 'Obrigatório'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onReset}
+          className="no-print focus-earth mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-4 py-3 text-sm font-medium text-ink transition hover:bg-surface-muted"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Limpar / Novo Paciente
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-live="polite"
-      className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_8px_28px_rgba(12,78,110,0.08)]"
+      className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs"
     >
       {/* Topo semântico com destaque */}
       <div
@@ -172,19 +243,6 @@ export default function ResultCard({
             </p>
           </div>
         </div>
-
-        {/* Estado incompleto */}
-        {calculation.status === 'incomplete' && (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-earth-50/70 px-4 py-8 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-earth-100 text-earth-800">
-              <FileText className="h-6 w-6" />
-            </div>
-            <p className="text-sm font-semibold text-ink">Aguardando dados da criança</p>
-            <p className="mt-1 max-w-xs text-xs leading-relaxed text-ink-secondary">
-              {calculation.message}
-            </p>
-          </div>
-        )}
 
         {/* Alerta de contraindicação (vermelho) */}
         {calculation.status === 'contraindicated' && (
@@ -357,15 +415,15 @@ export default function ResultCard({
           <strong>Fonte:</strong> {drug.reference}
         </p>
 
-        {/* Botão copiar resumo */}
-        <div className="no-print border-t border-border-subtle pt-3">
+        {/* Ações */}
+        <div className="no-print flex flex-col gap-2.5 border-t border-border-subtle pt-4">
           <button
             type="button"
             onClick={handleCopy}
             disabled={!canCopy}
             className={`focus-earth flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-semibold transition active:scale-[0.99] ${
               canCopy
-                ? 'bg-earth-900 text-white shadow-xs hover:bg-earth-800'
+                ? 'bg-earth-700 text-white shadow-xs hover:bg-earth-800'
                 : 'cursor-not-allowed border border-border-subtle bg-surface-muted text-ink-muted'
             }`}
           >
@@ -380,6 +438,15 @@ export default function ResultCard({
                 <span>Copiar resumo para prontuário</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onReset}
+            className="focus-earth flex w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-4 py-3 text-sm font-medium text-ink transition hover:bg-surface-muted"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Limpar / Novo Paciente
           </button>
         </div>
       </div>

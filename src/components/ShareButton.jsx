@@ -34,7 +34,7 @@ export function ShareButton() {
     <button
       type="button"
       onClick={handleShare}
-      className="no-print focus-earth mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-earth-700 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-earth-800 active:scale-[0.99]"
+      className="no-print focus-earth mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#009EAA] px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[#008995] active:scale-[0.99]"
     >
       {copied ? (
         <>
