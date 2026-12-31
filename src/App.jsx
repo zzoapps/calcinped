@@ -23,7 +23,6 @@ import { Footer } from './components/Footer.jsx';
 import {
   DRUG_CATEGORIES,
   PEDIATRIC_DRUGS,
-  formatAgeSummary,
   formatPtBr,
   parsePtBrNumber,
 } from './data/pediatricDrugs.js';
@@ -288,18 +287,9 @@ export default function App() {
                     </label>
                   </div>
 
-                  {patient.hasAgeInput && (
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-earth-50 px-3 py-2 text-xs">
-                      <span className="text-ink-secondary">Idade total convertida:</span>
-                      <span className="font-bold text-earth-900">
-                        {formatAgeSummary(patient.yearsNum, patient.monthsNum)}
-                      </span>
-                    </div>
-                  )}
-
                   {monthsOverEleven && (
                     <p className="mt-1.5 text-xs font-medium text-[#9A4809]">
-                      Dica: você informou {patient.monthsNum} meses — a conversão total está sendo somada automaticamente ({patient.totalMonths} meses).
+                      Dica: informe os anos e meses separadamente (ex.: 1 ano e 2 meses).
                     </p>
                   )}
                 </div>

@@ -2,9 +2,17 @@
  * Regras de cálculo pediátrico isoladas — Calculadora Pediátrica de Doses (APS)
  *
  * Referência clínica completa:
- * Protocolo de Enfermagem na Atenção Básica/Primária — Saúde da Criança e do Adolescente
- * COREN/RS (2020 / adaptado TelessaúdeRS & Ministério da Saúde).
+ * Protocolo de Enfermagem/PREFPOA N° 6/2024 — Saúde da Criança e do Adolescente.
+ * Portaria nº 29936128/2024, publicada no Diário Oficial de Porto Alegre (DOPA)
+ * em 13 de setembro de 2024.
+ *
+ * IMPORTANTE — Segurança clínica:
+ * Todos os medicamentos dependentes de peso possuem teto máximo absoluto por dose
+ * e/ou por dia, independentemente do peso da criança.
  */
+
+export const PROTOCOL_CITATION =
+  'Elaborado conforme Protocolo de Enfermagem/PREFPOA N° 6/2024. Portaria nº 29936128/2024, publicada no Diário Oficial de Porto Alegre (DOPA) em 13 de setembro de 2024.';
 
 export function formatPtBr(value, maxDecimals = 2, minDecimals = 0) {
   return new Intl.NumberFormat('pt-BR', {
@@ -25,17 +33,25 @@ export function formatDropsLabel(drops) {
   return `${formatted} ${unit}`;
 }
 
-export function formatAgeSummary(years, months) {
-  const y = Number.isFinite(years) ? Math.max(0, Math.floor(years)) : 0;
-  const m = Number.isFinite(months) ? Math.max(0, Math.floor(months)) : 0;
-  const totalMonths = y * 12 + m;
+export function formatLiters(ml) {
+  const liters = ml / 1000;
+  return `${formatPtBr(liters, 2)} ${liters < 2 ? 'litro' : 'litros'}`;
+}
 
-  if (totalMonths === 0 && y === 0 && m === 0) return '0 meses';
+export function formatAgeLabel(years, months) {
+  const totalMonths =
+    (Number.isFinite(years) ? Math.max(0, Math.floor(years)) : 0) * 12 +
+    (Number.isFinite(months) ? Math.max(0, Math.floor(months)) : 0);
+
+  const y = Math.floor(totalMonths / 12);
+  const m = totalMonths % 12;
+
+  if (y === 0 && m === 0) return '0 meses';
 
   const parts = [];
   if (y > 0) parts.push(`${y} ${y === 1 ? 'ano' : 'anos'}`);
   if (m > 0) parts.push(`${m} ${m === 1 ? 'mês' : 'meses'}`);
-  return `${parts.join(' e ')} (${totalMonths} ${totalMonths === 1 ? 'mês' : 'meses'})`;
+  return parts.join(' e ');
 }
 
 export function parsePtBrNumber(raw) {
@@ -65,33 +81,28 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Comprimidos de 6 mg (6.000 mcg)',
     route: 'Via oral',
     category: 'Antiparasitário',
-    doseRuleSummary: '200 mcg/kg · dose única · arredondado em 0,5 cp',
-    eligibilitySummary: 'Idade ≥ 5 anos (60 meses) e peso ≥ 15 kg',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 37 (pág. 89) e Quadro 44 (pág. 101)',
+    doseRuleSummary: '200 mcg/kg · arred. 0,5 cp · máx. 3 cp (18 mg)',
+    eligibilitySummary: 'Idade ≥ 5 anos e peso ≥ 15 kg · Teto: 3 comprimidos',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 37 (pág. 89) e Quadro 44 (pág. 101)',
     indications: [
       'Ascaridíase (dose única)',
       'Tricuríase (dose única)',
       'Estrongiloidíase (dose única ou por 2 dias)',
       'Larva migrans (dose única — avaliar critérios)',
     ],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
       const MIN_AGE_MONTHS = 60;
       const MIN_WEIGHT_KG = 15;
       const MCG_PER_KG = 200;
       const MCG_PER_TABLET = 6000;
+      const MAX_TABLETS = 3; // 18 mg teto absoluto por dose única
 
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
-        return {
-          status: 'incomplete',
-          message: 'Informe o peso da criança para calcular a dose.',
-        };
+        return { status: 'incomplete', message: 'Informe o peso da criança para calcular a dose.' };
       }
 
       if (!hasAgeInput) {
-        return {
-          status: 'incomplete',
-          message: 'Informe a idade (anos e/ou meses) para validar a elegibilidade.',
-        };
+        return { status: 'incomplete', message: 'Informe a idade (anos e/ou meses) para validar a elegibilidade.' };
       }
 
       const meetsAge = totalMonths >= MIN_AGE_MONTHS;
@@ -100,7 +111,7 @@ export const PEDIATRIC_DRUGS = [
       if (!meetsAge || !meetsWeight) {
         const failedReasons = [];
         if (!meetsAge) {
-          failedReasons.push(`idade atual de ${totalMonths} meses (mínimo: 60 meses / 5 anos)`);
+          failedReasons.push(`idade atual de ${formatAgeLabel(yearsNum, monthsNum)} (mínimo: 5 anos)`);
         }
         if (!meetsWeight) {
           failedReasons.push(`peso atual de ${formatPtBr(weightKg, 2)} kg (mínimo: 15 kg)`);
@@ -113,53 +124,53 @@ export const PEDIATRIC_DRUGS = [
           alertTitle: 'Não indicado (exige idade ≥ 5 anos e peso ≥ 15 kg)',
           alertDetail: `Critério não atendido: ${failedReasons.join(' e ')}. Avaliar alternativa terapêutica ou encaminhar para avaliação médica.`,
           primaryValue: 'Contraindicado',
-          primaryUnit: '',
           secondaryValue: 'Não administrar com os critérios atuais',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: meetsAge },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: meetsAge },
             { label: 'Peso informado', value: `${formatPtBr(weightKg, 2)} kg`, ok: meetsWeight },
-            { label: 'Critério de idade', value: '≥ 5 anos (60 meses)', ok: meetsAge },
+            { label: 'Critério de idade', value: '≥ 5 anos', ok: meetsAge },
             { label: 'Critério de peso', value: '≥ 15 kg', ok: meetsWeight },
           ],
-          recordLines: [
-            'Resultado: NÃO INDICADO (exige idade ≥ 5 anos e peso ≥ 15 kg).',
-            `Motivo: ${failedReasons.join('; ')}.`,
-          ],
+          copyText: 'Ivermectina 6 mg: não indicado (exige idade ≥ 5 anos e peso ≥ 15 kg).',
         };
       }
 
       const rawDoseMcg = weightKg * MCG_PER_KG;
       const rawTablets = weightKg / 30;
-      const roundedTablets = Math.round(rawTablets * 2) / 2;
+      const roundedRaw = Math.round(rawTablets * 2) / 2;
+      const capReached = roundedRaw > MAX_TABLETS;
+      const roundedTablets = capReached ? MAX_TABLETS : roundedRaw;
       const finalDoseMcg = roundedTablets * MCG_PER_TABLET;
       const finalDoseMg = finalDoseMcg / 1000;
       const tabletsLabel = formatTabletsLabel(roundedTablets);
       const effectiveMcgPerKg = finalDoseMcg / weightKg;
 
       return {
-        status: 'ok',
+        status: capReached ? 'warning' : 'ok',
         eligible: true,
-        capReached: false,
-        badgeText: 'Indicado · Dose calculada',
+        capReached,
+        badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Indicado · Dose calculada',
+        alertTitle: capReached ? 'Dose máxima (teto) atingida — 3 comprimidos (18 mg)' : null,
+        alertDetail: capReached
+          ? `O cálculo por peso (${formatPtBr(rawTablets, 2)} cp) ultrapassou o teto absoluto de segurança e foi travado em 3 comprimidos (18 mg / 18.000 mcg).`
+          : null,
         primaryValue: tabletsLabel,
         primaryUnit: 'Ivermectina 6 mg',
-        secondaryValue: `Dose teórica: ${formatPtBr(rawDoseMcg, 0)} mcg (${formatPtBr(rawTablets, 2)} cp) → ajustada para ${formatPtBr(finalDoseMcg, 0)} mcg (${formatPtBr(finalDoseMg, 1)} mg)`,
+        secondaryValue: capReached
+          ? `Limitada ao teto de 18.000 mcg (18 mg)`
+          : `Dose teórica: ${formatPtBr(rawDoseMcg, 0)} mcg (${formatPtBr(rawTablets, 2)} cp) → ajustada para ${formatPtBr(finalDoseMcg, 0)} mcg (${formatPtBr(finalDoseMg, 1)} mg)`,
         details: [
           { label: 'Dose teórica (200 mcg/kg)', value: `${formatPtBr(rawDoseMcg, 0)} mcg` },
           { label: 'Fórmula em comprimidos', value: `${formatPtBr(weightKg, 2)} ÷ 30 = ${formatPtBr(rawTablets, 2)} cp` },
-          { label: 'Arredondamento (múltiplo de 0,5)', value: tabletsLabel },
-          { label: 'Dose final administrada', value: `${formatPtBr(finalDoseMcg, 0)} mcg (${formatPtBr(effectiveMcgPerKg, 0)} mcg/kg)` },
+          { label: 'Teto absoluto de segurança', value: '3 comprimidos (18 mg)', ok: !capReached },
+          { label: 'Dose final administrada', value: `${tabletsLabel} (${formatPtBr(finalDoseMcg, 0)} mcg · ${formatPtBr(effectiveMcgPerKg, 0)} mcg/kg)` },
         ],
         clinicalNotes: [
           'Administrar somente comprimidos inteiros ou metades (6 mg = 6.000 mcg; ½ cp = 3.000 mcg).',
           'Posologia conforme parasitose: dose única (ascaridíase/tricuríase/larva migrans) ou por 2 dias (estrongiloidíase).',
           'Confirmar ausência de contraindicações clínicas e seguir prescrição/protocolo local vigente.',
         ],
-        recordLines: [
-          `Cálculo teórico: 200 mcg/kg × ${formatPtBr(weightKg, 2)} kg = ${formatPtBr(rawDoseMcg, 0)} mcg (${formatPtBr(rawTablets, 2)} cp).`,
-          `Dose final arredondada (0,5 cp): ${tabletsLabel} de Ivermectina 6 mg (${formatPtBr(finalDoseMcg, 0)} mcg / ${formatPtBr(finalDoseMg, 1)} mg).`,
-          'Critérios atendidos: idade ≥ 5 anos e peso ≥ 15 kg.',
-        ],
+        copyText: `Administrar ${tabletsLabel} de Ivermectina 6 mg por via oral, em dose única (ou 1 vez ao dia por 2 dias em estrongiloidíase, conforme indicação).`,
       };
     },
   },
@@ -170,24 +181,21 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Metronidazol suspensão oral 40 mg/mL (15 mg/kg)',
     route: 'Via oral',
     category: 'Antiparasitário',
-    doseRuleSummary: 'Peso × 0,375 mL (15 mg/kg ÷ 40 mg/mL)',
+    doseRuleSummary: 'Peso × 0,375 mL · teto 6,25 mL (250 mg)',
     eligibilitySummary: 'Teto: 6,25 mL (250 mg) · Contraindicado < 1 ano',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 37 (pág. 89)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 37 (pág. 89)',
     indications: [
       'Giardíase (15 mg/kg/dia, 3×/dia, por 5 a 7 dias)',
       'Cálculo padrão em mL com teto de segurança (250 mg)',
     ],
     calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
-      const FACTOR_ML_PER_KG = 0.375; // 15 / 40
+      const FACTOR_ML_PER_KG = 0.375;
       const MAX_VOLUME_ML = 6.25;
       const MAX_DOSE_MG = 250;
       const MG_PER_ML = 40;
 
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
-        return {
-          status: 'incomplete',
-          message: 'Informe o peso da criança para calcular o volume em mL.',
-        };
+        return { status: 'incomplete', message: 'Informe o peso da criança para calcular o volume em mL.' };
       }
 
       const rawVolumeMl = weightKg * FACTOR_ML_PER_KG;
@@ -195,7 +203,6 @@ export const PEDIATRIC_DRUGS = [
       const capReached = rawVolumeMl > MAX_VOLUME_ML;
       const finalVolumeMl = capReached ? MAX_VOLUME_ML : rawVolumeMl;
       const finalDoseMg = capReached ? MAX_DOSE_MG : rawVolumeMl * MG_PER_ML;
-
       const underOneYearWarning = hasAgeInput && totalMonths < 12;
 
       return {
@@ -203,17 +210,17 @@ export const PEDIATRIC_DRUGS = [
         eligible: true,
         capReached,
         badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Dentro da faixa segura',
-        alertTitle: capReached ? 'Dose máxima (teto) atingida' : null,
+        alertTitle: capReached ? 'Dose máxima (teto) atingida — 6,25 mL (250 mg)' : null,
         alertDetail: capReached
           ? `O volume calculado (${formatPtBr(rawVolumeMl, 2)} mL / ${formatPtBr(rawDoseMg, 1)} mg) ultrapassou o limite de segurança e foi travado em 6,25 mL (250 mg).`
           : null,
         extraWarning: underOneYearWarning
-          ? 'Atenção à idade (< 1 ano): no protocolo de referência (Quadro 37, pág. 89), metronidazol suspensão 40 mg/mL é contraindicado abaixo de 1 ano. Verifique o fármaco e a conduta médica.'
+          ? 'Atenção à idade (< 1 ano): no protocolo de referência (Quadro 37, pág. 89), metronidazol suspensão 40 mg/mL é contraindicado abaixo de 1 ano.'
           : null,
         primaryValue: `${formatPtBr(finalVolumeMl, 2)} mL`,
         primaryUnit: 'Solução Oral (15 mg / 40 mL)',
         secondaryValue: capReached
-          ? `Equivalente ao teto de 250 mg (valor bruto antes do teto: ${formatPtBr(rawVolumeMl, 2)} mL)`
+          ? `Equivalente ao teto de 250 mg (valor bruto: ${formatPtBr(rawVolumeMl, 2)} mL)`
           : `Equivalente a ${formatPtBr(finalDoseMg, 1)} mg (fórmula: ${formatPtBr(weightKg, 2)} × 0,375 mL)`,
         details: [
           { label: 'Fórmula aplicada', value: `${formatPtBr(weightKg, 2)} kg × 15 ÷ 40` },
@@ -223,18 +230,10 @@ export const PEDIATRIC_DRUGS = [
         ],
         clinicalNotes: [
           'Usar seringa dosadora graduada em mL para maior precisão na administração pediátrica.',
-          'No Quadro 37 do protocolo COREN/RS, o metronidazol 15 mg/kg/dia para giardíase é fracionado em 3×/dia (máx. 250 mg/dose), por 5 a 7 dias.',
-          'Confirmar concentração exata do frasco disponível na unidade antes de orientar a família.',
+          'No Quadro 37, metronidazol 15 mg/kg/dia para giardíase é fracionado em 3×/dia (máx. 250 mg/dose), por 5 a 7 dias.',
+          'Confirmar concentração exata do frasco disponível na unidade.',
         ],
-        recordLines: [
-          `Cálculo bruto: ${formatPtBr(weightKg, 2)} kg × 0,375 = ${formatPtBr(rawVolumeMl, 2)} mL (${formatPtBr(rawDoseMg, 1)} mg).`,
-          capReached
-            ? 'TETO ATINGIDO: volume travado em 6,25 mL (250 mg).'
-            : `Volume final: ${formatPtBr(finalVolumeMl, 2)} mL (${formatPtBr(finalDoseMg, 1)} mg).`,
-          ...(underOneYearWarning
-            ? ['Alerta clínico: criança < 1 ano — verificar contraindicação etária conforme protocolo.']
-            : []),
-        ],
+        copyText: `Administrar ${formatPtBr(finalVolumeMl, 2)} mL de Metronidazol suspensão oral 40 mg/mL por via oral, de 8 em 8 horas, por 5 a 7 dias.`,
       };
     },
   },
@@ -245,14 +244,16 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Suspensão oral 40 mg/mL (ou cp 250 mg)',
     route: 'Via oral',
     category: 'Antiparasitário',
-    doseRuleSummary: '50 mg/kg/dia · dividir em 3×/dia (7 a 10 dias)',
-    eligibilitySummary: 'Contraindicado em menores de 1 ano',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 34 (pág. 87) e Quadro 37 (pág. 89)',
+    doseRuleSummary: '50 mg/kg/dia em 3×/dia · teto 750 mg (18,75 mL)/dose',
+    eligibilitySummary: 'Teto: 18,75 mL/dose (2.250 mg/dia) · Contraindicado < 1 ano',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 34 (pág. 87) e Quadro 37 (pág. 89)',
     indications: ['Amebíase intestinal (Entamoeba histolytica)'],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
       const MG_PER_KG_DAY = 50;
       const MG_PER_ML = 40;
       const DOSES_PER_DAY = 3;
+      const MAX_DOSE_MG = 750;
+      const MAX_DAILY_MG = MAX_DOSE_MG * DOSES_PER_DAY; // 2.250 mg/dia
 
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para calcular a dose.' };
@@ -267,40 +268,45 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Contraindicado abaixo de 1 ano de idade',
-          alertDetail: `Idade informada: ${totalMonths} ${totalMonths === 1 ? 'mês' : 'meses'}. Segundo o Quadro 37 (pág. 89), o metronidazol é contraindicado em menores de 1 ano.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. Segundo o Quadro 37, o metronidazol é contraindicado em menores de 1 ano.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
-            { label: 'Critério mínimo', value: '≥ 1 ano (12 meses)', ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
+            { label: 'Critério mínimo', value: '≥ 1 ano', ok: false },
           ],
-          recordLines: ['Metronidazol (amebíase): CONTRAINDICADO (< 1 ano de idade).'],
+          copyText: 'Metronidazol suspensão oral 40 mg/mL (amebíase): contraindicado em menores de 1 ano.',
         };
       }
 
-      const dailyMg = weightKg * MG_PER_KG_DAY;
+      const rawDailyMg = weightKg * MG_PER_KG_DAY;
+      const capReached = rawDailyMg > MAX_DAILY_MG;
+      const dailyMg = capReached ? MAX_DAILY_MG : rawDailyMg;
       const dailyMl = dailyMg / MG_PER_ML;
       const doseMg = dailyMg / DOSES_PER_DAY;
       const doseMl = dailyMl / DOSES_PER_DAY;
 
       return {
-        status: 'ok',
+        status: capReached ? 'warning' : 'ok',
         eligible: true,
-        badgeText: 'Indicado · 3× ao dia',
+        capReached,
+        badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Indicado · 3× ao dia',
+        alertTitle: capReached ? 'Dose máxima (teto) atingida — 18,75 mL (750 mg) por dose' : null,
+        alertDetail: capReached
+          ? `O cálculo por peso (${formatPtBr(rawDailyMg / DOSES_PER_DAY, 0)} mg/dose) ultrapassou o teto máximo seguro de 750 mg/dose (2.250 mg/dia) e foi travado.`
+          : null,
         primaryValue: `${formatPtBr(doseMl, 2)} mL / dose`,
         secondaryValue: `${formatPtBr(doseMg, 0)} mg/dose de 8/8h (${formatPtBr(dailyMl, 2)} mL / ${formatPtBr(dailyMg, 0)} mg/dia)`,
         details: [
-          { label: 'Dose diária total (50 mg/kg/dia)', value: `${formatPtBr(dailyMg, 0)} mg/dia (${formatPtBr(dailyMl, 2)} mL/dia)` },
+          { label: 'Dose diária (50 mg/kg/dia)', value: `${formatPtBr(dailyMg, 0)} mg/dia (${formatPtBr(dailyMl, 2)} mL/dia)` },
           { label: 'Dose por tomada (3×/dia)', value: `${formatPtBr(doseMg, 0)} mg (${formatPtBr(doseMl, 2)} mL)` },
+          { label: 'Teto absoluto de segurança', value: '750 mg/dose (18,75 mL)', ok: !capReached },
           { label: 'Duração (Quadro 37)', value: '7 a 10 dias' },
         ],
         clinicalNotes: [
           'Usar na amebíase (trofozoítos de E. histolytica ou falha no tratamento de disenteria por Shigella sp.).',
-          'O protocolo não especifica teto no quadro de amebíase; confirmar teto máximo adulto/pediátrico com médico quando peso elevado.',
+          'Teto máximo absoluto aplicado: 750 mg/dose (2.250 mg/dia).',
         ],
-        recordLines: [
-          `Amebíase (50 mg/kg/dia): ${formatPtBr(doseMl, 2)} mL (${formatPtBr(doseMg, 0)} mg) VO de 8/8h por 7 a 10 dias.`,
-          `Total diário: ${formatPtBr(dailyMl, 2)} mL/dia (${formatPtBr(dailyMg, 0)} mg/dia).`,
-        ],
+        copyText: `Administrar ${formatPtBr(doseMl, 2)} mL de Metronidazol suspensão oral 40 mg/mL por via oral, de 8 em 8 horas, por 7 a 10 dias.`,
       };
     },
   },
@@ -313,13 +319,13 @@ export const PEDIATRIC_DRUGS = [
     category: 'Antiparasitário',
     doseRuleSummary: '≥ 2 anos: 400 mg (10 mL ou 1 cp)',
     eligibilitySummary: 'Contraindicado abaixo de 2 anos',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 37 (pág. 89)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 37 (pág. 89)',
     indications: [
       'Ascaridíase (dose única)',
       'Tricuríase (dose única)',
       'Estrongiloidíase (1×/dia por 3 dias)',
     ],
-    calculate({ totalMonths, hasAgeInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, hasAgeInput }) {
       if (!hasAgeInput) {
         return { status: 'incomplete', message: 'Informe a idade da criança para validar a indicação.' };
       }
@@ -330,13 +336,13 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Contraindicado abaixo de 2 anos de idade',
-          alertDetail: `Idade informada: ${totalMonths} meses. Segundo o Quadro 37 (pág. 89), albendazol é contraindicado em menores de 2 anos.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. Segundo o Quadro 37, albendazol é contraindicado em menores de 2 anos.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
-            { label: 'Critério mínimo', value: '≥ 2 anos (24 meses)', ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
+            { label: 'Critério mínimo', value: '≥ 2 anos', ok: false },
           ],
-          recordLines: ['Albendazol: CONTRAINDICADO (< 2 anos de idade).'],
+          copyText: 'Albendazol 400 mg: contraindicado em menores de 2 anos.',
         };
       }
 
@@ -354,12 +360,9 @@ export const PEDIATRIC_DRUGS = [
         ],
         clinicalNotes: [
           'Comprimido mastigável ou suspensão oral (agitar antes de usar).',
-          'Preferencialmente administrar com alimentos gordurosos em parasitoses teciduais, conforme protocolo local.',
+          'Dose máxima diária fixa de 400 mg.',
         ],
-        recordLines: [
-          'Albendazol 400 mg (10 mL suspensão 40 mg/mL ou 1 cp) VO.',
-          'Duração: dose única (ascaridíase/tricuríase) ou 1×/dia por 3 dias (estrongiloidíase).',
-        ],
+        copyText: 'Administrar 10 mL (ou 1 comprimido de 400 mg) de Albendazol por via oral, em dose única (ou 1 vez ao dia por 3 dias em estrongiloidíase).',
       };
     },
   },
@@ -372,9 +375,9 @@ export const PEDIATRIC_DRUGS = [
     category: 'Antiparasitário',
     doseRuleSummary: '10 a 15 mg/kg/dia · máx. 400 mg/dia (5 dias)',
     eligibilitySummary: 'Teto: 10 mL (400 mg/dia) · Contraindicado < 2 anos',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 37 (pág. 89)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 37 (pág. 89)',
     indications: ['Giardíase (Giardia lamblia) — por 5 dias'],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
       const MAX_MG = 400;
       const MG_PER_ML = 40;
 
@@ -390,13 +393,13 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Contraindicado abaixo de 2 anos de idade',
-          alertDetail: `Idade informada: ${totalMonths} meses. O Quadro 37 contraindica albendazol em menores de 2 anos.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. O Quadro 37 contraindica albendazol em menores de 2 anos.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
-            { label: 'Critério mínimo', value: '≥ 2 anos (24 meses)', ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
+            { label: 'Critério mínimo', value: '≥ 2 anos', ok: false },
           ],
-          recordLines: ['Albendazol (giardíase): CONTRAINDICADO (< 2 anos de idade).'],
+          copyText: 'Albendazol (giardíase): contraindicado em menores de 2 anos.',
         };
       }
 
@@ -413,14 +416,19 @@ export const PEDIATRIC_DRUGS = [
           ? `${formatPtBr(maxMl, 2)} mL / dia`
           : `${formatPtBr(minMl, 2)} a ${formatPtBr(maxMl, 2)} mL / dia`;
 
+      const copyDose =
+        minMl === maxMl
+          ? `${formatPtBr(maxMl, 2)} mL`
+          : `${formatPtBr(minMl, 2)} a ${formatPtBr(maxMl, 2)} mL`;
+
       return {
         status: capReached ? 'warning' : 'ok',
         eligible: true,
         capReached,
         badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Dentro da faixa segura',
-        alertTitle: capReached ? 'Dose máxima diária (teto) atingida' : null,
+        alertTitle: capReached ? 'Dose máxima diária (teto) atingida — 10 mL (400 mg)' : null,
         alertDetail: capReached
-          ? `A faixa calculada atingiu ou ultrapassou o teto de 400 mg/dia (10 mL/dia da suspensão 40 mg/mL).`
+          ? 'A faixa calculada atingiu ou ultrapassou o teto de 400 mg/dia (10 mL/dia da suspensão 40 mg/mL).'
           : null,
         primaryValue: valueLabel,
         secondaryValue:
@@ -436,10 +444,7 @@ export const PEDIATRIC_DRUGS = [
         clinicalNotes: [
           'Alternativa eficaz à giardíase em crianças ≥ 2 anos (taxa de cura ≥ 80%).',
         ],
-        recordLines: [
-          `Albendazol (giardíase, 10–15 mg/kg/dia): ${valueLabel} (${formatPtBr(minMg, 0)}–${formatPtBr(maxMg, 0)} mg/dia) por 5 dias.`,
-          ...(capReached ? ['Teto máximo diário aplicado: 400 mg/dia (10 mL).'] : []),
-        ],
+        copyText: `Administrar ${copyDose} de Albendazol suspensão 40 mg/mL por via oral, 1 vez ao dia, por 5 dias.`,
       };
     },
   },
@@ -452,9 +457,9 @@ export const PEDIATRIC_DRUGS = [
     category: 'Antiparasitário',
     doseRuleSummary: '< 10 kg: 200 mg/dia · ≥ 10 kg: 400 mg/dia (3 dias)',
     eligibilitySummary: 'Contraindicado abaixo de 2 anos',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 37 (pág. 89)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 37 (pág. 89)',
     indications: ['Teníase (Taenia solium / Taenia saginata) — por 3 dias'],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para definir a dose.' };
       }
@@ -467,13 +472,13 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Contraindicado abaixo de 2 anos de idade',
-          alertDetail: `Idade informada: ${totalMonths} meses. O Quadro 37 contraindica albendazol em menores de 2 anos.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. O Quadro 37 contraindica albendazol em menores de 2 anos.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
-            { label: 'Critério mínimo', value: '≥ 2 anos (24 meses)', ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
+            { label: 'Critério mínimo', value: '≥ 2 anos', ok: false },
           ],
-          recordLines: ['Albendazol (teníase): CONTRAINDICADO (< 2 anos de idade).'],
+          copyText: 'Albendazol (teníase): contraindicado em menores de 2 anos.',
         };
       }
 
@@ -496,9 +501,7 @@ export const PEDIATRIC_DRUGS = [
         clinicalNotes: [
           'A efetividade do albendazol para teníase descrita no Quadro 37 é < 50%; reavaliar evolução clínica.',
         ],
-        recordLines: [
-          `Albendazol (teníase): ${formatPtBr(doseMl, 0)} mL (${doseMg} mg/dia ou ${doseCp}) VO por 3 dias.`,
-        ],
+        copyText: `Administrar ${formatPtBr(doseMl, 0)} mL (ou ${doseCp} de 400 mg) de Albendazol por via oral, 1 vez ao dia, por 3 dias.`,
       };
     },
   },
@@ -511,9 +514,9 @@ export const PEDIATRIC_DRUGS = [
     category: 'Antiparasitário',
     doseRuleSummary: '10 a 15 mg/kg/dia · máx. 800 mg/dia (3 dias)',
     eligibilitySummary: 'Teto: 20 mL (800 mg/dia) · Indicado > 2 anos',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 44 (pág. 101)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 44 (pág. 101)',
     indications: ['Larva migrans cutânea (bicho geográfico) — por 3 dias'],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
       const MAX_MG = 800;
       const MG_PER_ML = 40;
 
@@ -529,13 +532,13 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Indicado apenas para crianças > 2 anos',
-          alertDetail: `Idade informada: ${totalMonths} meses. O Quadro 44 (pág. 101) contraindica uso em menores de 2 anos; encaminhar para avaliação médica.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. O Quadro 44 contraindica uso em menores de 2 anos; encaminhar para avaliação médica.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
-            { label: 'Critério mínimo', value: '> 2 anos (> 24 meses)', ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
+            { label: 'Critério mínimo', value: '> 2 anos', ok: false },
           ],
-          recordLines: ['Albendazol (larva migrans): NÃO INDICADO (≤ 2 anos). Encaminhar para avaliação médica.'],
+          copyText: 'Albendazol (larva migrans): não indicado para crianças ≤ 2 anos.',
         };
       }
 
@@ -552,12 +555,17 @@ export const PEDIATRIC_DRUGS = [
           ? `${formatPtBr(maxMl, 2)} mL / dia`
           : `${formatPtBr(minMl, 2)} a ${formatPtBr(maxMl, 2)} mL / dia`;
 
+      const copyDose =
+        minMl === maxMl
+          ? `${formatPtBr(maxMl, 2)} mL`
+          : `${formatPtBr(minMl, 2)} a ${formatPtBr(maxMl, 2)} mL`;
+
       return {
         status: capReached ? 'warning' : 'ok',
         eligible: true,
         capReached,
         badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Dentro da faixa segura',
-        alertTitle: capReached ? 'Dose máxima diária (teto) atingida' : null,
+        alertTitle: capReached ? 'Dose máxima diária (teto) atingida — 20 mL (800 mg)' : null,
         alertDetail: capReached
           ? 'A faixa calculada atingiu ou ultrapassou o teto de 800 mg/dia (20 mL/dia da suspensão 40 mg/mL).'
           : null,
@@ -575,9 +583,7 @@ export const PEDIATRIC_DRUGS = [
         clinicalNotes: [
           'Associar compressas frias locais para alívio do prurido e orientar não andar descalço em solos arenosos/úmidos.',
         ],
-        recordLines: [
-          `Albendazol (larva migrans, 10–15 mg/kg/dia): ${valueLabel} (${formatPtBr(minMg, 0)}–${formatPtBr(maxMg, 0)} mg/dia) por 3 dias.`,
-        ],
+        copyText: `Administrar ${copyDose} de Albendazol suspensão 40 mg/mL por via oral, 1 vez ao dia, por 3 dias.`,
       };
     },
   },
@@ -592,51 +598,51 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Solução oral em gotas — 200 mg/mL',
     route: 'Via oral',
     category: 'Analgésico / Antitérmico',
-    doseRuleSummary: '1 gota/kg/dose · 6/6h · máx. 75 mg/kg/dia',
-    eligibilitySummary: 'Contraindicado em hepatopatias',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadros 20–22, 30, 31, 39, 43–45 (págs. 68–108)',
+    doseRuleSummary: '1 gota/kg/dose · máx. 35 gotas/dose · 6/6h',
+    eligibilitySummary: 'Teto: 35 gotas/dose e 75 mg/kg/dia · Evitar em hepatopatia',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadros 20–22, 30, 31, 39, 43–45 (págs. 68–108)',
     indications: [
       'Febre (T. axilar ≥ 38 °C e desconforto)',
       'IVAS, dor de garganta, dor de ouvido, hordéolo, varicela, estomatite e paroníquia',
     ],
     calculate({ weightKg, hasWeightInput }) {
+      const MAX_DROPS_PER_DOSE = 35; // Teto absoluto pediátrico (bula/ANVISA)
+      const MAX_DAILY_MG_ABSOLUTE = 4000;
+
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para calcular as gotas.' };
       }
 
-      const dropsRaw = weightKg * 1;
-      const drops = Math.round(dropsRaw);
-      const maxDailyMg = weightKg * 75;
-      // 200 mg/mL ≈ 20 gotas/mL ≈ 10 mg/gota
-      const doseMgApprox = drops * 10;
-      const dailyMgApprox = doseMgApprox * 4;
-      const capReached = dailyMgApprox > maxDailyMg;
+      const rawDrops = Math.round(weightKg * 1);
+      const capReached = rawDrops > MAX_DROPS_PER_DOSE;
+      const drops = capReached ? MAX_DROPS_PER_DOSE : rawDrops;
+      const maxDailyMg = Math.min(weightKg * 75, MAX_DAILY_MG_ABSOLUTE);
 
       return {
         status: capReached ? 'warning' : 'ok',
         eligible: true,
         capReached,
         badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Dentro da faixa segura',
-        alertTitle: capReached ? 'Atenção ao teto diário (75 mg/kg/dia)' : null,
+        alertTitle: capReached ? 'Dose máxima por tomada atingida — 35 gotas/dose' : null,
         alertDetail: capReached
-          ? `A estimativa diária em 4 tomadas ultrapassou ${formatPtBr(maxDailyMg, 0)} mg/dia. Confirme a dose exata.`
+          ? `O cálculo por peso (${formatDropsLabel(rawDrops)}) ultrapassou o teto absoluto pediátrico e foi travado em 35 gotas/dose. Não exceder 5 administrações em 24 h.`
           : null,
         primaryValue: `${formatDropsLabel(drops)} / dose`,
-        secondaryValue: `A cada 6 horas (se dor ou febre) · até 3 dias · Teto: ${formatPtBr(maxDailyMg, 0)} mg/dia`,
+        secondaryValue: capReached
+          ? `Travado no teto de 35 gotas/dose · 6/6h · máx. ${formatPtBr(maxDailyMg, 0)} mg/dia`
+          : `A cada 6 horas (se dor ou febre) · até 3 dias · Teto: ${formatPtBr(maxDailyMg, 0)} mg/dia`,
         details: [
           { label: 'Regra do protocolo', value: '1 gota/kg/dose (6/6h)' },
-          { label: 'Dose calculada (arredondada)', value: `${formatDropsLabel(drops)} (~${formatPtBr(doseMgApprox, 0)} mg/dose)` },
-          { label: 'Teto diário (75 mg/kg/dia)', value: `${formatPtBr(maxDailyMg, 0)} mg/dia`, ok: !capReached },
-          { label: 'Duração máxima', value: 'Até 3 dias (reavaliar em 24–48 h)' },
+          { label: 'Cálculo bruto por peso', value: formatDropsLabel(rawDrops) },
+          { label: 'Teto absoluto por tomada', value: '35 gotas/dose', ok: !capReached },
+          { label: 'Teto diário (75 mg/kg/dia)', value: `${formatPtBr(maxDailyMg, 0)} mg/dia (máx. 5 doses/24h)` },
         ],
         clinicalNotes: [
-          'ATENÇÃO: contraindicado em hepatopatias e história pregressa de problemas hepáticos (Quadro 31, pág. 83).',
+          'Teto pediátrico absoluto: máximo de 35 gotas por dose, independente do peso (não exceder 4.000 mg/dia ou 5 doses/24h).',
+          'ATENÇÃO: contraindicado em hepatopatias e história pregressa de problemas hepáticos.',
           'Evitar antitérmicos sem busca do foco infeccioso para não mascarar quadros graves.',
         ],
-        recordLines: [
-          `Paracetamol 200 mg/mL (gotas): ${formatDropsLabel(drops)} VO de 6/6h se dor ou febre, por até 3 dias.`,
-          `Teto diário de segurança (75 mg/kg/dia): ${formatPtBr(maxDailyMg, 0)} mg/dia.`,
-        ],
+        copyText: `Administrar ${formatDropsLabel(drops)} de Paracetamol 200 mg/mL por via oral, de 6 em 6 horas se dor ou febre, por até 3 dias.`,
       };
     },
   },
@@ -647,14 +653,16 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Solução oral em gotas — 500 mg/mL',
     route: 'Via oral',
     category: 'Analgésico / Antitérmico',
-    doseRuleSummary: '1 gota / 2 kg / dose · 6/6h (se dor ou febre)',
-    eligibilitySummary: 'Indicado ≥ 3 meses · Contraindicado em doenças hematológicas',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadros 20–22, 30, 31, 39, 43 (págs. 68–100)',
+    doseRuleSummary: '1 gota/2 kg/dose · máx. 40 gotas/dose · 6/6h',
+    eligibilitySummary: 'Indicado ≥ 3 meses · Teto: 40 gotas/dose (160 gotas/dia)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadros 20–22, 30, 31, 39, 43 (págs. 68–100)',
     indications: [
       'Febre (T. axilar ≥ 38 °C e desconforto)',
       'IVAS, dor de garganta, dor de ouvido, hordéolo e varicela',
     ],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
+      const MAX_DROPS_PER_DOSE = 40; // 1.000 mg/dose — teto absoluto (160 gotas/dia = 4 g/dia)
+
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para calcular as gotas.' };
       }
@@ -667,41 +675,46 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Não indicado abaixo de 3 meses de idade',
-          alertDetail: `Idade informada: ${totalMonths} ${totalMonths === 1 ? 'mês' : 'meses'}. O protocolo indica Dipirona 500 mg/mL apenas para crianças maiores de 3 meses.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. O protocolo indica Dipirona 500 mg/mL apenas para crianças maiores de 3 meses.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
             { label: 'Critério mínimo', value: '≥ 3 meses', ok: false },
           ],
-          recordLines: ['Dipirona 500 mg/mL (gotas): NÃO INDICADA (< 3 meses de idade).'],
+          copyText: 'Dipirona 500 mg/mL (gotas): não indicada para menores de 3 meses.',
         };
       }
 
       const rawDrops = weightKg / 2;
-      const drops = Math.max(1, Math.round(rawDrops));
-      // 500 mg/mL ≈ 20 gotas/mL ≈ 25 mg/gota
+      const roundedRaw = Math.max(1, Math.round(rawDrops));
+      const capReached = roundedRaw > MAX_DROPS_PER_DOSE;
+      const drops = capReached ? MAX_DROPS_PER_DOSE : roundedRaw;
       const doseMgApprox = drops * 25;
 
       return {
-        status: 'ok',
+        status: capReached ? 'warning' : 'ok',
         eligible: true,
-        badgeText: 'Indicado · 6/6h',
+        capReached,
+        badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Indicado · 6/6h',
+        alertTitle: capReached ? 'Dose máxima por tomada atingida — 40 gotas/dose (1.000 mg)' : null,
+        alertDetail: capReached
+          ? `O cálculo por peso (${formatDropsLabel(roundedRaw)}) ultrapassou o teto absoluto e foi travado em 40 gotas/dose (máx. 160 gotas/dia).`
+          : null,
         primaryValue: `${formatDropsLabel(drops)} / dose`,
-        secondaryValue: `A cada 6 horas (se dor ou febre) · até 3 dias (~${formatPtBr(doseMgApprox, 0)} mg/dose)`,
+        secondaryValue: capReached
+          ? 'Travado no teto máximo de 40 gotas/dose (~1.000 mg)'
+          : `A cada 6 horas (se dor ou febre) · até 3 dias (~${formatPtBr(doseMgApprox, 0)} mg/dose)`,
         details: [
           { label: 'Regra do protocolo', value: '1 gota / 2 kg / dose (6/6h)' },
-          { label: 'Cálculo exato', value: `${formatPtBr(weightKg, 2)} ÷ 2 = ${formatPtBr(rawDrops, 2)} gotas` },
-          { label: 'Dose arredondada', value: formatDropsLabel(drops) },
+          { label: 'Cálculo bruto por peso', value: `${formatPtBr(weightKg, 2)} ÷ 2 = ${formatPtBr(rawDrops, 1)} gotas` },
+          { label: 'Teto absoluto por tomada', value: '40 gotas/dose (160 gotas/dia)', ok: !capReached },
           { label: 'Duração máxima', value: 'Até 3 dias (reavaliar em 24–48 h)' },
         ],
         clinicalNotes: [
-          'ATENÇÃO: contraindicada em risco de doenças hematológicas e história pregressa de problemas sanguíneos (Quadro 31, pág. 83).',
-          'Reavaliar o quadro em 24 a 48 horas e pesquisar foco infeccioso.',
+          'Teto absoluto por tomada: máximo de 40 gotas/dose (1.000 mg) e 160 gotas/dia (4.000 mg), independente do peso.',
+          'ATENÇÃO: contraindicada em risco de doenças hematológicas e história pregressa de problemas sanguíneos.',
         ],
-        recordLines: [
-          `Dipirona 500 mg/mL (gotas): ${formatDropsLabel(drops)} VO de 6/6h se dor ou febre, por até 3 dias.`,
-          'Critério etário atendido: idade ≥ 3 meses.',
-        ],
+        copyText: `Administrar ${formatDropsLabel(drops)} de Dipirona 500 mg/mL por via oral, de 6 em 6 horas se dor ou febre, por até 3 dias.`,
       };
     },
   },
@@ -712,14 +725,16 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Suspensão oral em gotas — 50 mg/mL',
     route: 'Via oral',
     category: 'Analgésico / Antitérmico',
-    doseRuleSummary: '1 gota/kg/dose · 6/6h ou 8/8h · máx. 40 mg/kg/dia',
-    eligibilitySummary: 'Indicado ≥ 6 meses · PROIBIDO se suspeita de dengue',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadros 21, 22, 30, 31, 44 (págs. 69–101)',
+    doseRuleSummary: '1 gota/kg/dose · máx. 40 gotas/dose · 6/6h ou 8/8h',
+    eligibilitySummary: 'Indicado ≥ 6 meses · Teto: 40 gotas/dose · PROIBIDO se dengue',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadros 21, 22, 30, 31, 44 (págs. 69–101)',
     indications: [
       'Febre / dor de garganta / resfriado (6/6h, até 3 dias)',
       'Dor de ouvido / paroníquia aguda (8/8h, até 3 dias)',
     ],
-    calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, weightKg, hasAgeInput, hasWeightInput }) {
+      const MAX_DROPS_PER_DOSE = 40; // Teto absoluto obrigatório independente do peso!
+
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para calcular as gotas.' };
       }
@@ -732,41 +747,47 @@ export const PEDIATRIC_DRUGS = [
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Contraindicado em menores de 6 meses',
-          alertDetail: `Idade informada: ${totalMonths} ${totalMonths === 1 ? 'mês' : 'meses'}. O protocolo proíbe o uso de ibuprofeno em menores de 6 meses.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. O protocolo proíbe o uso de ibuprofeno em menores de 6 meses.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
             { label: 'Critério mínimo', value: '≥ 6 meses', ok: false },
           ],
-          recordLines: ['Ibuprofeno 50 mg/mL (gotas): CONTRAINDICADO (< 6 meses de idade).'],
+          copyText: 'Ibuprofeno 50 mg/mL (gotas): contraindicado em menores de 6 meses.',
         };
       }
 
-      const drops = Math.round(weightKg * 1);
+      const rawDrops = Math.round(weightKg * 1);
+      const capReached = rawDrops > MAX_DROPS_PER_DOSE;
+      const drops = capReached ? MAX_DROPS_PER_DOSE : rawDrops;
       const maxDailyMg = weightKg * 40;
-      // 50 mg/mL ≈ 20 gotas/mL ≈ 2,5 mg/gota (10 mg/mL? Não, 50/20 = 2,5 mg/gota; ou alguns frascos 10 gotas/mL = 5 mg/gota)
+
       return {
-        status: 'ok',
+        status: capReached ? 'warning' : 'ok',
         eligible: true,
-        badgeText: 'Indicado · Ver alerta dengue',
+        capReached,
+        badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Indicado · Ver alerta dengue',
+        alertTitle: capReached ? 'Dose máxima por tomada atingida — 40 gotas/dose' : null,
+        alertDetail: capReached
+          ? `Independentemente do peso (${formatPtBr(weightKg, 2)} kg → ${formatDropsLabel(rawDrops)}), não se deve administrar mais de 40 gotas de ibuprofeno 50 mg/mL por dose.`
+          : null,
         extraWarning:
-          'NÃO UTILIZAR EM SUSPEITA DE DENGUE OU ARBOVIROSE. Confirmar sempre se há sinais de arbovirose antes de prescrever.',
+          'NÃO UTILIZAR EM SUSPEITA DE DENGUE OU ARBOVIROSE. Confirmar sempre antes de prescrever.',
         primaryValue: `${formatDropsLabel(drops)} / dose`,
-        secondaryValue: `6/6h (febre/resfriado) ou 8/8h (otite/paroníquia) · Teto: ${formatPtBr(maxDailyMg, 0)} mg/dia`,
+        secondaryValue: capReached
+          ? 'Travado no teto máximo absoluto de 40 gotas/dose · 6/6h ou 8/8h'
+          : `6/6h (febre/resfriado) ou 8/8h (otite/paroníquia) · Teto: ${formatPtBr(maxDailyMg, 0)} mg/dia`,
         details: [
           { label: 'Regra do protocolo', value: '1 gota/kg/dose' },
-          { label: 'Dose calculada', value: formatDropsLabel(drops) },
+          { label: 'Cálculo bruto por peso', value: formatDropsLabel(rawDrops) },
+          { label: 'Teto absoluto por tomada', value: '40 gotas/dose', ok: !capReached },
           { label: 'Teto diário (40 mg/kg/dia)', value: `${formatPtBr(maxDailyMg, 0)} mg/dia` },
-          { label: 'Duração máxima', value: 'Até 3 dias (reavaliar em 24–48 h)' },
         ],
         clinicalNotes: [
+          'Teto absoluto obrigatório: NUNCA ultrapassar 40 gotas por dose, independentemente do peso da criança.',
           'Proibido em menores de 6 meses e em casos de suspeita de dengue ou arboviroses.',
-          'Conferir o gotejamento do fabricante no frasco (gotas/mL) quando calcular em mg.',
         ],
-        recordLines: [
-          `Ibuprofeno 50 mg/mL (gotas): ${formatDropsLabel(drops)} VO (6/6h ou 8/8h conforme indicação), por até 3 dias.`,
-          `Teto diário (40 mg/kg/dia): ${formatPtBr(maxDailyMg, 0)} mg/dia. Descartada suspeita de dengue.`,
-        ],
+        copyText: `Administrar ${formatDropsLabel(drops)} de Ibuprofeno 50 mg/mL por via oral, de 6 em 6 horas (ou de 8 em 8 horas, conforme indicação), por até 3 dias.`,
       };
     },
   },
@@ -783,7 +804,7 @@ export const PEDIATRIC_DRUGS = [
     category: 'Hidratação Oral',
     doseRuleSummary: 'Volume por faixa etária após evacuação diarreica',
     eligibilitySummary: 'Domiciliar · Prevenção da desidratação',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 33 (pág. 86)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 33 (pág. 86)',
     indications: ['Diarreia aguda sem desidratação (Plano A)'],
     calculate({ totalMonths, hasAgeInput }) {
       if (!hasAgeInput) {
@@ -792,15 +813,19 @@ export const PEDIATRIC_DRUGS = [
 
       let rangeLabel = '';
       let band = '';
+      let copyText = '';
       if (totalMonths < 12) {
         rangeLabel = '50 a 100 mL';
         band = 'Menores de 1 ano';
+        copyText = 'Ofertar 50 a 100 mL (0,05 a 0,1 litro) de SRO após cada evacuação diarreica.';
       } else if (totalMonths <= 120) {
         rangeLabel = '100 a 200 mL';
         band = 'De 1 a 10 anos';
+        copyText = 'Ofertar 100 a 200 mL (0,1 a 0,2 litro) de SRO após cada evacuação diarreica.';
       } else {
         rangeLabel = 'À vontade (o que aceitar)';
         band = 'Maiores de 10 anos';
+        copyText = 'Ofertar SRO conforme a aceitação após cada evacuação diarreica.';
       }
 
       return {
@@ -817,9 +842,7 @@ export const PEDIATRIC_DRUGS = [
         clinicalNotes: [
           'Orientar retorno imediato se não melhorar em 2 dias ou apresentar sinais de alerta (sangue nas fezes, vômitos repetidos, muita sede, recusa alimentar, redução de diurese).',
         ],
-        recordLines: [
-          `SRO Plano A (${band}): oferecer ${rangeLabel} após cada evacuação diarreica.`,
-        ],
+        copyText,
       };
     },
   },
@@ -830,29 +853,48 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Sais de Reidratação Oral (na unidade de saúde)',
     route: 'Via oral',
     category: 'Hidratação Oral',
-    doseRuleSummary: '50 a 100 mL/kg (média 75 mL/kg) em 4–6 h',
+    doseRuleSummary: '50 a 100 mL/kg (média 75 mL/kg) em 4–6 h · teto 4 L',
     eligibilitySummary: 'Realizado no estabelecimento de saúde',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 34 (pág. 87)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 34 (pág. 87)',
     indications: ['Diarreia com desidratação leve a moderada (Plano B)'],
     calculate({ weightKg, hasWeightInput }) {
+      const MAX_VOLUME_ML = 4000; // 4 litros teto prático em 4–6h sem reavaliação médica
+
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para calcular o volume de reidratação.' };
       }
 
-      const minMl = weightKg * 50;
-      const avgMl = weightKg * 75;
-      const maxMl = weightKg * 100;
+      const rawMinMl = weightKg * 50;
+      const rawAvgMl = weightKg * 75;
+      const rawMaxMl = weightKg * 100;
+      const capReached = rawMaxMl > MAX_VOLUME_ML;
+      const minMl = Math.min(rawMinMl, MAX_VOLUME_ML);
+      const avgMl = Math.min(rawAvgMl, MAX_VOLUME_ML);
+      const maxMl = Math.min(rawMaxMl, MAX_VOLUME_ML);
+
+      const rangeText =
+        minMl === maxMl
+          ? formatLiters(maxMl)
+          : `${formatPtBr(minMl / 1000, 2)} a ${formatPtBr(maxMl / 1000, 2)} litros`;
 
       return {
-        status: 'ok',
+        status: capReached ? 'warning' : 'ok',
         eligible: true,
-        badgeText: 'Em 4 a 6 horas (UBS)',
-        primaryValue: `${formatPtBr(minMl, 0)} a ${formatPtBr(maxMl, 0)} mL`,
-        secondaryValue: `Média recomendada: ${formatPtBr(avgMl, 0)} mL em 4 a 6 horas`,
+        capReached,
+        badgeText: capReached ? 'Teto prático (4 L) atingido' : 'Em 4 a 6 horas (UBS)',
+        alertTitle: capReached ? 'Teto prático de segurança atingido — 4 litros em 4 a 6 h' : null,
+        alertDetail: capReached
+          ? 'Volumes superiores a 4 litros em 4 a 6 horas devem ser individualizados sob avaliação médica contínua.'
+          : null,
+        primaryValue:
+          minMl === maxMl
+            ? `${formatPtBr(maxMl, 0)} mL`
+            : `${formatPtBr(minMl, 0)} a ${formatPtBr(maxMl, 0)} mL`,
+        secondaryValue: `Média recomendada: ${formatPtBr(avgMl, 0)} mL (${formatLiters(avgMl)}) em 4 a 6 horas`,
         details: [
           { label: 'Volume mínimo (50 mL/kg)', value: `${formatPtBr(minMl, 0)} mL` },
           { label: 'Volume médio (75 mL/kg)', value: `${formatPtBr(avgMl, 0)} mL` },
-          { label: 'Volume máximo (100 mL/kg)', value: `${formatPtBr(maxMl, 0)} mL` },
+          { label: 'Volume máximo (100 mL/kg)', value: `${formatPtBr(maxMl, 0)} mL`, ok: !capReached },
           { label: 'Tempo de administração', value: '4 a 6 horas' },
         ],
         clinicalNotes: [
@@ -860,9 +902,7 @@ export const PEDIATRIC_DRUGS = [
           'Se não houver melhora após 6 horas, encaminhar ao hospital de referência para internação.',
           'Em suspeita de dengue, seguir fluxograma específico do Ministério da Saúde.',
         ],
-        recordLines: [
-          `SRO Plano B: ${formatPtBr(minMl, 0)} a ${formatPtBr(maxMl, 0)} mL (média ${formatPtBr(avgMl, 0)} mL) VO em 4 a 6 horas na unidade.`,
-        ],
+        copyText: `Ofertar ${rangeText} (média de ${formatLiters(avgMl)}) de SRO continuamente, conforme a aceitação, no período de 4 a 6 horas.`,
       };
     },
   },
@@ -877,32 +917,41 @@ export const PEDIATRIC_DRUGS = [
     presentation: 'Suplementação oral (1 mg/kg/dia padrão)',
     route: 'Via oral',
     category: 'Suplementação',
-    doseRuleSummary: '1 mg/kg/dia (ou 2–4 mg/kg/dia em BPN/prematuros)',
+    doseRuleSummary: '1 mg/kg/dia · teto profilático 15 mg/dia',
     eligibilitySummary: 'Conforme fatores de risco (6–24 meses)',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 16 (pág. 55)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 16 (pág. 55)',
     indications: [
       'RN a termo AIG em AME sem fator de risco (ciclos entre 6 e 24 meses)',
       'RN a termo AIG com fator de risco (3º ao 24º mês)',
       'RN BPN / prematuro (doses ajustadas no 1º ano)',
     ],
     calculate({ weightKg, hasWeightInput }) {
+      const MAX_PROPHYLAXIS_MG = 15; // Teto diário seguro para profilaxia infantil
+
       if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
         return { status: 'incomplete', message: 'Informe o peso da criança para calcular a dose diária.' };
       }
 
-      const mg1 = weightKg * 1;
-      const mg2 = weightKg * 2;
-      const mg3 = weightKg * 3;
-      const mg4 = weightKg * 4;
+      const rawMg1 = weightKg * 1;
+      const capReached = rawMg1 > MAX_PROPHYLAXIS_MG;
+      const mg1 = capReached ? MAX_PROPHYLAXIS_MG : rawMg1;
+      const mg2 = Math.min(weightKg * 2, MAX_PROPHYLAXIS_MG);
+      const mg3 = Math.min(weightKg * 3, MAX_PROPHYLAXIS_MG);
+      const mg4 = Math.min(weightKg * 4, MAX_PROPHYLAXIS_MG);
 
       return {
-        status: 'ok',
+        status: capReached ? 'warning' : 'ok',
         eligible: true,
-        badgeText: 'Profilaxia diária',
+        capReached,
+        badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Profilaxia diária',
+        alertTitle: capReached ? 'Teto profilático atingido — 15 mg/dia de ferro elementar' : null,
+        alertDetail: capReached
+          ? `A dose profilática calculada (${formatPtBr(rawMg1, 1)} mg/dia) ultrapassou o limite diário usual e foi travada em 15 mg/dia. Para anemia confirmada, seguir avaliação médica.`
+          : null,
         primaryValue: `${formatPtBr(mg1, 1)} mg / dia`,
         secondaryValue: 'Ferro elementar na dose padrão (1 mg/kg/dia)',
         details: [
-          { label: 'Padrão / 2º ano (1 mg/kg/dia)', value: `${formatPtBr(mg1, 1)} mg/dia` },
+          { label: 'Padrão / 2º ano (1 mg/kg/dia)', value: `${formatPtBr(mg1, 1)} mg/dia`, ok: !capReached },
           { label: 'BPN < 2.500 g ou PT 1.500–2.500 g (2 mg/kg)', value: `${formatPtBr(mg2, 1)} mg/dia` },
           { label: 'Prematuro 1.000–1.500 g (3 mg/kg)', value: `${formatPtBr(mg3, 1)} mg/dia` },
           { label: 'Prematuro < 1.000 g (4 mg/kg)', value: `${formatPtBr(mg4, 1)} mg/dia` },
@@ -912,10 +961,7 @@ export const PEDIATRIC_DRUGS = [
           'Evitar ingestão simultânea com leite ou chás (reduzem absorção); preferir associar a fontes de vitamina C.',
           'Converter mg de ferro elementar para gotas/mL conforme a concentração exata do frasco disponível na UBS.',
         ],
-        recordLines: [
-          `Profilaxia de ferro elementar (1 mg/kg/dia): ${formatPtBr(mg1, 1)} mg/dia VO.`,
-          'Se BPN/prematuro no 1º ano, ajustar conforme Quadro 16 (2, 3 ou 4 mg/kg/dia).',
-        ],
+        copyText: `Administrar ${formatPtBr(mg1, 1)} mg de ferro elementar (em gotas ou mL conforme concentração do frasco) por via oral, 1 vez ao dia.`,
       };
     },
   },
@@ -932,7 +978,7 @@ export const PEDIATRIC_DRUGS = [
     category: 'Tópico / Boca e Pele',
     doseRuleSummary: '1 mL a cada 6 horas (dose fixa)',
     eligibilitySummary: 'Até 48 h após melhora (máx. 14 dias)',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 45 (pág. 108)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 45 (pág. 108)',
     indications: ['Candidíase oral ("sapinho")'],
     calculate() {
       return {
@@ -950,9 +996,7 @@ export const PEDIATRIC_DRUGS = [
           'Manter higienização/escovação oral normal; ferver chupetas e mamadeiras por 20 min ao menos 1×/dia.',
           'Orientar mães em aleitamento quanto aos cuidados com as mamas (enxaguar, secar ao ar livre).',
         ],
-        recordLines: [
-          'Nistatina 100.000 UI/mL: aplicar 1 mL na cavidade oral de 6/6h até 48 h após desaparecimento dos sintomas (máx. 14 dias).',
-        ],
+        copyText: 'Administrar 1 mL de Nistatina 100.000 UI/mL por via oral (cavidade oral), de 6 em 6 horas, até 48 horas após desaparecimento dos sintomas (máximo 14 dias).',
       };
     },
   },
@@ -965,22 +1009,22 @@ export const PEDIATRIC_DRUGS = [
     category: 'Tópico / Boca e Pele',
     doseRuleSummary: 'Agir por 10 min · repetir em 9 dias',
     eligibilitySummary: 'Seguro ≥ 2 meses · Não recomendado < 2 meses',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 42 (pág. 99)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 42 (pág. 99)',
     indications: ['Pediculose (piolhos e lêndeas)'],
-    calculate({ totalMonths, hasAgeInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, hasAgeInput }) {
       if (hasAgeInput && totalMonths < 2) {
         return {
           status: 'contraindicated',
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Não recomendado abaixo de 2 meses de idade',
-          alertDetail: `Idade informada: ${totalMonths} ${totalMonths === 1 ? 'mês' : 'meses'}. Segundo o Quadro 42 (pág. 99), o uso da permetrina é seguro a partir de 2 meses de vida.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. Segundo o Quadro 42, o uso da permetrina é seguro a partir de 2 meses de vida.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
             { label: 'Critério mínimo', value: '≥ 2 meses', ok: false },
           ],
-          recordLines: ['Permetrina 1% loção: NÃO RECOMENDADA (< 2 meses de idade).'],
+          copyText: 'Permetrina 1% loção: não recomendada em menores de 2 meses.',
         };
       }
 
@@ -999,9 +1043,7 @@ export const PEDIATRIC_DRUGS = [
           'Remover parasitas e lêndeas com pente fino nos cabelos úmidos a cada 2 a 3 dias.',
           'Não lavar o cabelo pelas próximas 24 a 48 h após a aplicação.',
         ],
-        recordLines: [
-          'Permetrina 1% loção (pediculose): aplicar por 10 min, enxaguar com água morna e repetir em 9 dias. Remoção mecânica com pente fino.',
-        ],
+        copyText: 'Aplicar Permetrina 1% loção no couro cabeludo, nuca e atrás das orelhas, deixar agir por 10 minutos e enxaguar com água morna. Remover lêndeas com pente fino e repetir em 9 dias.',
       };
     },
   },
@@ -1014,22 +1056,22 @@ export const PEDIATRIC_DRUGS = [
     category: 'Tópico / Boca e Pele',
     doseRuleSummary: 'Agir por 8 a 14 h · enxaguar no banho',
     eligibilitySummary: 'Seguro ≥ 2 meses · Não recomendado < 2 meses',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 42 (pág. 99)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 42 (pág. 99)',
     indications: ['Escabiose (sarna)'],
-    calculate({ totalMonths, hasAgeInput }) {
+    calculate({ totalMonths, yearsNum, monthsNum, hasAgeInput }) {
       if (hasAgeInput && totalMonths < 2) {
         return {
           status: 'contraindicated',
           eligible: false,
           badgeText: 'Não indicado',
           alertTitle: 'Não recomendado abaixo de 2 meses de idade',
-          alertDetail: `Idade informada: ${totalMonths} ${totalMonths === 1 ? 'mês' : 'meses'}. Segundo o Quadro 42 (pág. 99), o uso da permetrina é seguro a partir de 2 meses de vida.`,
+          alertDetail: `Idade informada: ${formatAgeLabel(yearsNum, monthsNum)}. Segundo o Quadro 42, o uso da permetrina é seguro a partir de 2 meses de vida.`,
           primaryValue: 'Contraindicado',
           details: [
-            { label: 'Idade informada', value: `${totalMonths} meses`, ok: false },
+            { label: 'Idade informada', value: formatAgeLabel(yearsNum, monthsNum), ok: false },
             { label: 'Critério mínimo', value: '≥ 2 meses', ok: false },
           ],
-          recordLines: ['Permetrina 5% loção: NÃO RECOMENDADA (< 2 meses de idade).'],
+          copyText: 'Permetrina 5% loção: não recomendada em menores de 2 meses.',
         };
       }
 
@@ -1053,10 +1095,9 @@ export const PEDIATRIC_DRUGS = [
           'Afastar a criança das atividades habituais até 24 horas após o início do tratamento.',
           'Orientar lavagem de roupas pessoais e de cama; tratar contactantes conforme protocolo local.',
         ],
-        recordLines: [
-          'Permetrina 5% loção (escabiose): aplicar por 8–14 h e enxaguar no banho; considerar repetir em 1–2 semanas.',
-          ...(under2Years ? ['Em < 2 anos, incluir couro cabeludo e face (poupar região periocular e perilabial).'] : []),
-        ],
+        copyText: under2Years
+          ? 'Aplicar Permetrina 5% loção por todo o corpo, incluindo couro cabeludo, face (evitar olhos e boca), pescoço e orelhas, deixar agir por 8 a 14 horas e enxaguar no banho. Repetir em 1 a 2 semanas se necessário.'
+          : 'Aplicar Permetrina 5% loção por todo o corpo (pescoço para baixo), deixar agir por 8 a 14 horas e enxaguar no banho. Repetir em 1 a 2 semanas se necessário.',
       };
     },
   },
@@ -1069,7 +1110,7 @@ export const PEDIATRIC_DRUGS = [
     category: 'Tópico / Boca e Pele',
     doseRuleSummary: 'Aplicar de 8/8h até resolução do quadro',
     eligibilitySummary: 'Dermatite / candidíase de fraldas',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 42 (pág. 99)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 42 (pág. 99)',
     indications: ['Candidíase de fraldas', 'Dermatite de fraldas associada a fungo'],
     calculate() {
       return {
@@ -1087,9 +1128,7 @@ export const PEDIATRIC_DRUGS = [
           'Manter a área seca e limpa com trocas frequentes de fralda e creme de barreira (óxido de zinco).',
           'Evitar pós (amido/talco) pelo risco respiratório. Se dermatite grave, encaminhar para avaliação médica.',
         ],
-        recordLines: [
-          'Miconazol 2% tópico: aplicar na região de fraldas de 8/8h até resolução do quadro.',
-        ],
+        copyText: 'Aplicar Miconazol 2% tópico na região de fraldas, de 8 em 8 horas, até resolução do quadro.',
       };
     },
   },
@@ -1102,7 +1141,7 @@ export const PEDIATRIC_DRUGS = [
     category: 'Tópico / Boca e Pele',
     doseRuleSummary: 'Aplicar 2×/dia até resolução dos sintomas',
     eligibilitySummary: 'Alívio sintomático em varicela',
-    reference: 'Protocolo Saúde da Criança COREN/RS · Quadro 43 (pág. 100)',
+    reference: 'Protocolo PREFPOA Nº 6/2024 · Quadro 43 (pág. 100)',
     indications: ['Varicela (catapora) — uso tópico sintomático'],
     calculate() {
       return {
@@ -1119,55 +1158,8 @@ export const PEDIATRIC_DRUGS = [
           'Orientar banho morno/frio com sabão neutro, corte de unhas (prevenir infecção secundária) e afastamento escolar por 7 dias.',
           'Considerar antitérmico (Paracetamol ou Dipirona se > 3 meses). Notificar surtos.',
         ],
-        recordLines: [
-          "Pasta d'água (óxido de zinco): aplicar 2×/dia nas lesões de varicela até resolução dos sintomas.",
-        ],
+        copyText: "Aplicar Pasta d'água (óxido de zinco) nas lesões de varicela, 2 vezes ao dia, até resolução dos sintomas.",
       };
     },
   },
 ];
-
-/*
- * ============================================================================
- * MODELO PARA EXPANSÃO RÁPIDA DE NOVOS FÁRMACOS PEDIÁTRICOS (mg/kg/dose + teto)
- * ============================================================================
- * Copie o objeto abaixo para dentro do array PEDIATRIC_DRUGS e ajuste os valores:
- *
- * {
- *   id: 'exemplo-amoxicilina-50mg',
- *   name: 'Amoxicilina 250 mg/5 mL',
- *   shortName: 'Amoxicilina',
- *   presentation: 'Suspensão oral 50 mg/mL (250 mg / 5 mL)',
- *   route: 'Via oral',
- *   category: 'Antibiótico',
- *   doseRuleSummary: '50 mg/kg/dia · dividir em 2 ou 3 doses',
- *   eligibilitySummary: 'Teto diário: 1.500 mg/dia (ou conforme protocolo)',
- *   reference: 'Protocolo APS / Ministério da Saúde',
- *   indications: ['Ex.: Otite média aguda', 'Faringoamigdalite'],
- *   calculate({ totalMonths, weightKg, hasAgeInput, hasWeightInput }) {
- *     const MG_KG_DIA = 50;
- *     const CONCENTRATION_MG_ML = 50;
- *     const DOSES_PER_DAY = 3;
- *     const MAX_DAILY_MG = 1500;
- *     if (!hasWeightInput || !Number.isFinite(weightKg) || weightKg <= 0) {
- *       return { status: 'incomplete', message: 'Informe o peso da criança para calcular a dose.' };
- *     }
- *     const rawDailyMg = weightKg * MG_KG_DIA;
- *     const capReached = rawDailyMg > MAX_DAILY_MG;
- *     const finalDailyMg = capReached ? MAX_DAILY_MG : rawDailyMg;
- *     const doseMg = finalDailyMg / DOSES_PER_DAY;
- *     const doseMl = doseMg / CONCENTRATION_MG_ML;
- *     return {
- *       status: capReached ? 'warning' : 'ok',
- *       eligible: true,
- *       capReached,
- *       badgeText: capReached ? 'Dose máxima (teto) atingida' : 'Dentro da faixa segura',
- *       primaryValue: `${formatPtBr(doseMl, 2)} mL / dose`,
- *       secondaryValue: `${formatPtBr(doseMg, 0)} mg/dose (${formatPtBr(finalDailyMg, 0)} mg/dia)`,
- *       details: [],
- *       clinicalNotes: [],
- *       recordLines: [],
- *     };
- *   },
- * }
- */

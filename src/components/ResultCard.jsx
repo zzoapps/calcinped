@@ -11,7 +11,11 @@ import {
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
-import { formatAgeSummary, formatPtBr } from '../data/pediatricDrugs.js';
+import {
+  PROTOCOL_CITATION,
+  formatAgeLabel,
+  formatPtBr,
+} from '../data/pediatricDrugs.js';
 
 const STATUS_STYLES = {
   ok: {
@@ -62,25 +66,9 @@ export default function ResultCard({
   const canCopy = calculation.status !== 'incomplete';
 
   const buildRecordText = () => {
-    const now = new Date();
-    const dateStr = now.toLocaleDateString('pt-BR');
-    const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const ageText = patient.hasAgeInput
-      ? formatAgeSummary(patient.yearsNum, patient.monthsNum)
-      : 'Não informada';
-    const weightText = patient.hasWeightInput && Number.isFinite(patient.weightKg)
-      ? `${formatPtBr(patient.weightKg, 2)} kg`
-      : 'Não informado';
-
-    const lines = [
-      `CALCULADORA PEDIÁTRICA DE DOSES (APS) — ${dateStr} ${timeStr}`,
-      `Paciente pediátrico | Idade: ${ageText} | Peso: ${weightText}`,
-      `Medicamento: ${drug.name} (${drug.presentation})`,
-      ...(calculation.recordLines || []),
-      `Referência: ${drug.reference}`,
-      'Confirmar avaliação clínica e prescrição/protocolo local antes da administração.',
-    ];
-    return lines.join('\n');
+    const body = calculation.copyText || '';
+    if (!body) return PROTOCOL_CITATION;
+    return `${body}\n\n${PROTOCOL_CITATION}`;
   };
 
   const handleCopy = async () => {
@@ -214,18 +202,16 @@ export default function ResultCard({
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-              Idade total
+              Idade
             </p>
             <p className="mt-0.5 text-sm font-bold text-ink">
               {patient.hasAgeInput
-                ? `${patient.totalMonths} ${patient.totalMonths === 1 ? 'mês' : 'meses'}`
+                ? formatAgeLabel(patient.yearsNum, patient.monthsNum)
                 : '—'}
             </p>
-            {patient.hasAgeInput && (
-              <p className="text-[11px] text-ink-secondary">
-                {patient.yearsNum} a · {patient.monthsNum} m
-              </p>
-            )}
+            <p className="text-[11px] text-ink-secondary">
+              {patient.hasAgeInput ? 'Faixa etária informada' : 'Opcional para alguns'}
+            </p>
           </div>
           <div className="rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
